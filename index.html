@@ -49,6 +49,7 @@ body.streamer #online{display:none}body.streamer .logo::after{content:" · strea
     <h1>Talk to a random stranger. Text only.</h1>
     <p class="mu">No profiles, no video, no feed. You're matched with someone online right now and can skip any time.</p>
     <label class="chk"><input type="checkbox" id="agree"> <span>I'm 18 or older and I accept the <a href="#" id="rl" style="color:var(--ac)">rules</a>.</span></label>
+    <div id="cf"></div>
     <button class="pri" id="go" style="padding:12px 28px;font-size:1.05rem" disabled>Start chatting</button>
     <p class="mu" id="err" style="color:var(--bd)"></p>
   </div></section>
@@ -79,8 +80,9 @@ body.streamer #online{display:none}body.streamer .logo::after{content:" · strea
 <dialog id="d-mod"><h2>Open reports</h2><div id="ml"></div><div id="mv"></div><div class="row"><button data-close>Close</button></div></dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.js"></script>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
 <script>
-const CFG={url:'https://ymlyfldhxdnbjrmkoakn.supabase.co',key:'sb_publishable_9wXPW2VHdxDhQlfd0J19pA_5sU6EdhO'}; // publishable key only; never put a secret/service-role key here
+const CFG={url:'https://ymlyfldhxdnbjrmkoakn.supabase.co',key:'sb_publishable_9wXPW2VHdxDhQlfd0J19pA_5sU6EdhO',ts:'0x4AAAAAAGa0Rm4wsA87cnt_'}; // publishable key only; never put a secret/service-role key here
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const S={me:null,sid:null,nbw:false,streamer:localStorage.cb_str==='1',searching:false,ended:false,seen:new Set(),un:0};
 const sb=supabase.createClient(CFG.url,CFG.key);
@@ -97,11 +99,13 @@ let ac;function ping(){if(S.streamer)return;if(document.hidden){S.un++;document.
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){S.un=0;document.title='chatbutcooler — random text chat'}});
 
 // ---- boot ----
+const captcha=()=>new Promise((ok,no)=>{const t=setInterval(()=>{if(!window.turnstile)return;clearInterval(t);turnstile.render('#cf',{sitekey:CFG.ts,theme:'dark',callback:ok,'error-callback':no})},100)});
 (async()=>{
   if(CFG.url.includes('YOUR-')||CFG.key.includes('YOUR-'))return $('#err').textContent='Set CFG.url and CFG.key at the top of index.html.';
   let {data:{session}}=await sb.auth.getSession();
-  if(!session){const r=await sb.auth.signInAnonymously();if(r.error)return $('#err').textContent='Could not sign in: '+r.error.message+' (enable Anonymous sign-ins in Supabase).';session=r.data.session}
-  S.me=session.user.id;
+  if(!session){let tok;if(!CFG.ts.includes('YOUR-')){try{tok=await captcha()}catch{return $('#err').textContent='CAPTCHA failed. Reload and try again.'}}
+    const r=await sb.auth.signInAnonymously(tok?{options:{captchaToken:tok}}:undefined);if(r.error)return $('#err').textContent='Could not sign in: '+r.error.message+' (enable Anonymous sign-ins in Supabase).';session=r.data.session}
+  S.me=session.user.id;$('#cf').remove();
   const p=(await sb.from('profiles').select('nbw').maybeSingle()).data;S.nbw=!!(p&&p.nbw);
   if((await sb.from('moderators').select('user_id').maybeSingle()).data)$('#modbtn').hidden=false;
   applyModes();$('#go').disabled=!$('#agree').checked;
